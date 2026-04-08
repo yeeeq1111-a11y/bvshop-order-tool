@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 from flask import Flask, render_template, request, jsonify
 from playwright.sync_api import sync_playwright
+from datetime import date
+import calendar
 import threading
 import os
 
@@ -8,6 +10,19 @@ app = Flask(__name__)
 
 # 執行狀態
 status = {"running": False, "message": "", "done": False}
+
+
+def get_last_month_range():
+    """取得上個月的第一天和最後一天"""
+    today = date.today()
+    if today.month == 1:
+        year, month = today.year - 1, 12
+    else:
+        year, month = today.year, today.month - 1
+    first_day = date(year, month, 1)
+    last_day = date(year, month, calendar.monthrange(year, month)[1])
+    return first_day.isoformat(), last_day.isoformat()
+
 
 def run_automation(start_date, end_date, order_status):
     global status
@@ -47,7 +62,6 @@ def run_automation(start_date, end_date, order_status):
                 if selects:
                     selects[0].click()
                     page.wait_for_timeout(1000)
-                    # 找到對應的選項並點選
                     options = page.query_selector_all(".el-select-dropdown__item span")
                     for opt in options:
                         if opt.inner_text().strip() == order_status:
@@ -60,7 +74,7 @@ def run_automation(start_date, end_date, order_status):
             date_btn = page.query_selector(".vue-daterange-picker")
             if date_btn:
                 date_btn.click()
-            page.wait_for_timeout(1000)
+            page.wait_for_timeout(500)
 
             # 解析日期
             s_year, s_month, s_day = start_date.split("-")
@@ -79,13 +93,13 @@ def run_automation(start_date, end_date, order_status):
                 left_year.fill("")
                 left_year.fill(s_year)
                 left_year.press("Enter")
-            page.wait_for_timeout(500)
+            page.wait_for_timeout(300)
 
             # 用 data-date 精確點選起始日期
             start_td = page.query_selector(f'.drp-calendar.left td[data-date="{start_date}"]')
             if start_td:
                 start_td.click()
-            page.wait_for_timeout(500)
+            page.wait_for_timeout(300)
 
             # 設定右側日曆的年月
             right_month = page.query_selector(".drp-calendar.right .monthselect")
@@ -98,48 +112,45 @@ def run_automation(start_date, end_date, order_status):
                 right_year.fill("")
                 right_year.fill(e_year)
                 right_year.press("Enter")
-            page.wait_for_timeout(500)
+            page.wait_for_timeout(300)
 
             # 用 data-date 精確點選結束日期
             end_td = page.query_selector(f'.drp-calendar.right td[data-date="{end_date}"]')
             if end_td:
                 end_td.click()
-            page.wait_for_timeout(500)
+            page.wait_for_timeout(300)
 
             # 點確認
             apply_btn = page.query_selector("button.applyBtn")
             if apply_btn:
                 apply_btn.click()
-            page.wait_for_timeout(2000)
+            page.wait_for_timeout(1000)
 
             # 點選搜尋按鈕（放大鏡）
-            status["message"] = "點選搜尋..."
+            status["message"] = "搜尋中..."
             search_btn = page.query_selector('button .fa-magnifying-glass')
             if search_btn:
                 search_btn.evaluate('el => el.closest("button").click()')
             page.wait_for_timeout(5000)
 
             # 點選「更多操作」
-            status["message"] = "點選更多操作..."
+            status["message"] = "匯出訂單中..."
             more_btn = page.locator('button:has(.fa-circle-chevron-up)')
             if more_btn.count() > 0:
                 more_btn.first.click()
             page.wait_for_timeout(1500)
 
             # 點選「全選訂單」
-            status["message"] = "全選訂單..."
             page.click('a.dropdown-item:has-text("全選訂單")')
             page.wait_for_timeout(2000)
 
             # 點選「匯出訂單」
-            status["message"] = "匯出訂單..."
             export_btn = page.locator('button:has(.fa-file-export)')
             if export_btn.count() > 0:
                 export_btn.first.click()
             page.wait_for_timeout(2000)
 
             # 點選「確定！」
-            status["message"] = "確認匯出..."
             confirm_btn = page.query_selector('button.swal2-confirm')
             if confirm_btn:
                 confirm_btn.click()
@@ -163,7 +174,8 @@ def run_automation(start_date, end_date, order_status):
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    start, end = get_last_month_range()
+    return render_template("index.html", default_start=start, default_end=end)
 
 
 @app.route("/run", methods=["POST"])
