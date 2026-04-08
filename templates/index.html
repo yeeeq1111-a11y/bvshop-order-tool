@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BVSHOP 訂單查詢工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft JhengHei', sans-serif;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            width: 460px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            text-align: center;
+            color: #1e3c72;
+            margin-bottom: 30px;
+            font-size: 24px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        input[type="date"] {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        input[type="date"]:focus, select:focus {
+            outline: none;
+            border-color: #2a5298;
+        }
+        select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            font-size: 16px;
+            background: white;
+            transition: border-color 0.3s;
+        }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(42,82,152,0.4);
+        }
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 14px;
+            display: none;
+        }
+        .status.show { display: block; }
+        .status.running {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffc107;
+        }
+        .status.done {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #28a745;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #dc3545;
+        }
+        .result-img {
+            margin-top: 20px;
+            text-align: center;
+            display: none;
+        }
+        .result-img img {
+            max-width: 100%;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 3px solid #856404;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            vertical-align: middle;
+            margin-right: 8px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>BVSHOP 訂單查詢工具</h1>
+
+        <div class="form-group">
+            <label>起始日期</label>
+            <input type="date" id="startDate" value="2026-01-01">
+        </div>
+
+        <div class="form-group">
+            <label>結束日期</label>
+            <input type="date" id="endDate" value="2026-04-08">
+        </div>
+
+        <div class="form-group">
+            <label>訂單狀態</label>
+            <select id="orderStatus">
+                <option value="全部訂單">全部訂單</option>
+                <option value="已成立">已成立</option>
+                <option value="待確認">待確認</option>
+                <option value="已完成" selected>已完成</option>
+                <option value="已取消">已取消</option>
+                <option value="異常單">異常單</option>
+            </select>
+        </div>
+
+        <button class="btn" id="runBtn" onclick="startRun()">開始查詢</button>
+
+        <div class="status" id="statusBox"></div>
+
+        <div class="result-img" id="resultImg">
+            <p style="margin-bottom:10px; font-weight:bold; color:#333;">查詢結果截圖：</p>
+            <img id="screenshot" src="" alt="結果截圖">
+        </div>
+    </div>
+
+    <script>
+        let polling = null;
+
+        function startRun() {
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const orderStatus = document.getElementById('orderStatus').value;
+            const btn = document.getElementById('runBtn');
+            const statusBox = document.getElementById('statusBox');
+            const resultImg = document.getElementById('resultImg');
+
+            if (!startDate || !endDate) {
+                alert('請選擇日期！');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = '執行中...';
+            statusBox.className = 'status show running';
+            statusBox.innerHTML = '<span class="spinner"></span> 啟動中...';
+            resultImg.style.display = 'none';
+
+            fetch('/run', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ start_date: startDate, end_date: endDate, order_status: orderStatus })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.error) {
+                    statusBox.className = 'status show error';
+                    statusBox.textContent = data.error;
+                    btn.disabled = false;
+                    btn.textContent = '開始查詢';
+                    return;
+                }
+                polling = setInterval(checkStatus, 1500);
+            });
+        }
+
+        function checkStatus() {
+            const btn = document.getElementById('runBtn');
+            const statusBox = document.getElementById('statusBox');
+            const resultImg = document.getElementById('resultImg');
+
+            fetch('/status')
+            .then(res => res.json())
+            .then(data => {
+                if (data.running) {
+                    statusBox.className = 'status show running';
+                    statusBox.innerHTML = '<span class="spinner"></span> ' + data.message;
+                }
+                if (data.done) {
+                    clearInterval(polling);
+                    btn.disabled = false;
+                    btn.textContent = '開始查詢';
+
+                    if (data.message.startsWith('錯誤')) {
+                        statusBox.className = 'status show error';
+                        statusBox.textContent = data.message;
+                    } else {
+                        statusBox.className = 'status show done';
+                        statusBox.textContent = '查詢完成！';
+                        resultImg.style.display = 'block';
+                        document.getElementById('screenshot').src = '/static/result.png?' + Date.now();
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>

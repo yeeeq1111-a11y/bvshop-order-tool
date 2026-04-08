@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+static/result.png
+screenshot*.png
+before_login.png
+after_login.png
+order_page.png
+final.png
+date_result.png
+page_source.html
+debug_picker.html
+debug_select.html
